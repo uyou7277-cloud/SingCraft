@@ -5,7 +5,7 @@
 <p>Synchronisierte Spotify-Songtexte als schwebender 3D-Text in Minecraft.</p>
 
 <p>
-  <a href="https://github.com/uyou7277-cloud/SingCraft/releases/latest"><img alt="SingCraft v0.10.0 herunterladen" src="https://img.shields.io/badge/Download-v0.10.0-A987EF?style=for-the-badge"></a>
+  <a href="https://github.com/uyou7277-cloud/SingCraft/releases/latest"><img alt="SingCraft v0.10.1 herunterladen" src="https://img.shields.io/badge/Download-v0.10.1-A987EF?style=for-the-badge"></a>
   <img alt="Minecraft Java Edition 26.3" src="https://img.shields.io/badge/Minecraft-26.3-3C8527?style=for-the-badge">
   <img alt="Fabric Client-Mod" src="https://img.shields.io/badge/Fabric-Client--Mod-DBCAAB?style=for-the-badge">
   <img alt="Spotify Desktop unter Windows" src="https://img.shields.io/badge/Spotify-Windows-1DB954?style=for-the-badge">
@@ -55,6 +55,6 @@ Mit **JDK 25** im Projektordner unter Windows ausführen:
 .\gradlew.bat build
 ```
 
-Die installierbare Mod liegt danach unter `build/libs/singcraft-0.10.0.jar`. Mit `.\gradlew.bat runClient` startest du den Fabric-Testclient.
+Die installierbare Mod liegt danach unter `build/libs/singcraft-0.10.1.jar`. Mit `.\gradlew.bat runClient` startest du den Fabric-Testclient.
 
 Die Schrift Barlow wird unter der [SIL Open Font License](src/main/resources/META-INF/OFL-Barlow.txt) mitgeliefert.

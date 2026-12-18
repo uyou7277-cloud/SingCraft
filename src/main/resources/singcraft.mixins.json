@@ -2,6 +2,6 @@
   "required": true,
   "package": "de.singcraft.mixin",
   "compatibilityLevel": "JAVA_25",
-  "client": ["SkyRendererMixin"],
+  "client": ["SkyRendererMixin", "WorldBorderMixin"],
   "injectors": { "defaultRequire": 1 }
 }
