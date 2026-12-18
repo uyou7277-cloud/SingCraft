@@ -22,7 +22,7 @@ import java.util.List;
 import java.util.concurrent.ThreadLocalRandom;
 
 final class WorldLyrics {
-    private static final RenderStateDataKey<TextState> STATE = RenderStateDataKey.create(() -> "SingCraft lyrics");
+    private static final RenderStateDataKey<List<TextState>> STATE = RenderStateDataKey.create(() -> "SingCraft lyrics");
     static final float[][] GLOW_OFFSETS = {
             {1, 0}, {-1, 0}, {0, 1}, {0, -1},
             {0.71f, 0.71f}, {-0.71f, 0.71f}, {0.71f, -0.71f}, {-0.71f, -0.71f}
@@ -30,13 +30,10 @@ final class WorldLyrics {
     private final Settings settings;
     private final LyricsPlayback playback;
     private ClientLevel level;
-    private Lyrics lyrics;
-    private int lineIndex = -1;
-    private int groupLimit = -1;
-    private List<LyricGroups.Group> groups = List.of();
-    private LyricGroups.Group activeGroup;
-    private LyricAnimation animation;
+    private final LyricSequence sequence = new LyricSequence();
+    private Anchor previousAnchor;
     private Anchor anchor;
+    private boolean slideDown;
     private Lyrics.Source credit;
 
     WorldLyrics(Settings settings, LyricsPlayback playback) {
@@ -49,56 +46,53 @@ final class WorldLyrics {
         var frame = playback.frame(settings);
         context.levelState().setData(STATE, null);
         credit = null;
-        if (client.player == null || frame == null) {
+        int active = frame == null ? -1 : frame.lyrics().activeLine(frame.position());
+        if (client.player == null || active < 0) {
             LyricLight.update(null, null, 0);
-            lyrics = null;
+            sequence.clear();
             level = null;
-            lineIndex = -1;
-            groups = List.of();
-            activeGroup = null;
             return;
         }
-        int active = frame.lyrics().activeLine(frame.position());
-        if (active < 0) {
-            lineIndex = -1;
-            LyricLight.update(null, null, 0);
-            return;
+        if (level != context.level() || anchor == null || anchor.sky() != settings.sky) {
+            sequence.clear();
+            level = context.level();
         }
-        Lyrics.Line line = frame.lyrics().lines().get(active);
-        boolean newLine = level != context.level() || lyrics != frame.lyrics() || lineIndex != active;
-        if (newLine || groupLimit != settings.wordsPerGroup) {
-            groupLimit = settings.wordsPerGroup;
-            groups = LyricGroups.split(line, groupLimit);
-        }
-        LyricGroups.Group group = LyricGroups.at(groups, frame.position());
-        boolean newGroup = newLine || group != activeGroup;
-        if (newLine || anchor.sky() != settings.sky || (settings.repositionPerGroup && newGroup)) {
-            double aspect = (double) client.getWindow().getWidth() / Math.max(1, client.getWindow().getHeight());
-            anchor = createAnchor(context.camera(), context.level(), aspect);
-        }
-        if (newGroup) {
-            int next = groups.indexOf(group) + 1;
-            long end = next < groups.size() ? groups.get(next).startMs() : line.endMs();
-            if (active + 1 < frame.lyrics().lines().size()) {
-                end = Math.min(end, frame.lyrics().lines().get(active + 1).startMs());
+        var last = sequence.current();
+        boolean newLine = sequence.update(frame.lyrics(), active, settings.wordsPerGroup, frame.position());
+        if (last != sequence.current()) {
+            previousAnchor = anchor;
+            if (newLine || settings.repositionPerGroup) {
+                double aspect = (double) client.getWindow().getWidth() / Math.max(1, client.getWindow().getHeight());
+                anchor = createAnchor(context.camera(), context.level(), aspect);
             }
-            animation = new LyricAnimation(group, end);
+            // Choose once at the boundary, so moving the camera cannot reverse a slide mid-frame.
+            slideDown = sequence.previous() != null && previousAnchor != anchor
+                    && anchor.elevation(context.camera()) > previousAnchor.elevation(context.camera());
         }
-        level = context.level();
-        lyrics = frame.lyrics();
-        lineIndex = active;
-        activeGroup = group;
         if (client.gui.hud.isHidden()) {
             LyricLight.update(null, null, 0);
             return;
         }
 
-        var drawing = animation.layout(client.font, settings, frame.position(), anchor.wrapWidth());
         LyricLight.update(context.level(), anchor.position(), settings.light);
-        if (drawing.alpha() < 5) return;
-        context.levelState().setData(STATE, new TextState(anchor, drawing, settings.glow, settings.colors.highlight,
-                settings.shadow, settings.seeThrough && !anchor.sky() ? Font.DisplayMode.SEE_THROUGH : Font.DisplayMode.NORMAL));
+        var current = draw(client.font, sequence.current(), anchor, frame.position());
+        if (sequence.previous() != null && settings.motion > 0) {
+            var previous = draw(client.font, sequence.previous(), previousAnchor, frame.position());
+            context.levelState().setData(STATE, List.of(previous, current));
+        } else {
+            context.levelState().setData(STATE, List.of(current));
+        }
         credit = frame.lyrics().source();
+    }
+
+    private TextState draw(Font font, LyricSequence.Cue cue, Anchor placement, long position) {
+        var motion = sequence.motion(cue, position, settings.motion);
+        if (slideDown && sequence.previous() != null) {
+            motion = new LyricSequence.Motion(motion.alpha(), motion.scale(), -motion.slide());
+        }
+        var drawing = cue.animation().layout(font, settings, position, placement.wrapWidth(), motion);
+        return new TextState(placement, drawing, settings.glow, settings.colors.highlight,
+                settings.shadow, settings.seeThrough && !placement.sky() ? Font.DisplayMode.SEE_THROUGH : Font.DisplayMode.NORMAL);
     }
 
     static FormattedCharSequence tint(FormattedCharSequence row, int color) {
@@ -157,10 +151,15 @@ final class WorldLyrics {
     }
 
     static boolean submit(LevelRenderState state, PoseStack pose, SubmitNodeCollector collector) {
-        TextState text = state.getData(STATE);
-        if (text == null) {
-            return false;
+        var layers = state.getData(STATE);
+        if (layers == null) return false;
+        for (TextState text : layers) {
+            if (text.drawing().alpha() >= 5) submitLayer(state, pose, collector, text);
         }
+        return true;
+    }
+
+    private static void submitLayer(LevelRenderState state, PoseStack pose, SubmitNodeCollector collector, TextState text) {
         Anchor anchor = text.anchor();
         var camera = state.cameraRenderState;
         Vec3 relative = anchor.position().subtract(camera.pos);
@@ -184,7 +183,6 @@ final class WorldLyrics {
                     text.mode(), LightCoordsUtil.FULL_BRIGHT, drawing.alpha() << 24 | 0xffffff, 0, 0);
         }
         pose.popPose();
-        return true;
     }
 
     static int glowAlpha(int opacity, int glow) {
@@ -215,6 +213,11 @@ final class WorldLyrics {
     }
 
     private record Anchor(Vec3 position, Quaternionfc orientation, float scale, int wrapWidth, Vec3 skyDirection) {
+        double elevation(Camera camera) {
+            Vec3 direction = sky() ? skyDirection : position.subtract(camera.position()).normalize();
+            return direction.dot(new Vec3(camera.upVector()));
+        }
+
         boolean sky() {
             return skyDirection != null;
         }

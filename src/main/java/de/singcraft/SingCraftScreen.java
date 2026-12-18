@@ -1,55 +1,47 @@
 package de.singcraft;
 
+import de.singcraft.Studio.Icon;
+import de.singcraft.Studio.Kind;
+
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.ConfirmLinkScreen;
-import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.options.controls.KeyBindsScreen;
-import net.minecraft.client.input.KeyEvent;
 import net.minecraft.network.chat.Component;
 
 import java.util.Locale;
-import java.util.function.BooleanSupplier;
-import java.util.function.Consumer;
 import java.util.function.DoubleConsumer;
 import java.util.function.Function;
 
-final class SingCraftScreen extends Screen {
-    private final Settings settings;
+final class SingCraftScreen extends StudioScreen {
     private final LyricsPlayback playback;
     private final SpotifySession spotify;
     private final KeyMapping menu;
 
     private enum Tab {
-        LYRICS,
-        MOTION,
-        SKIES
+        LYRICS(Icon.LYRICS),
+        MOTION(Icon.MOTION),
+        SKIES(Icon.MOON);
+        final Icon icon;
+
+        Tab(Icon icon) {
+            this.icon = icon;
+        }
     }
 
     private final Studio.Preview preview = new Studio.Preview();
     private Tab tab = Tab.LYRICS;
-    private int top,
-            left,
-            panelWidth,
-            panelHeight,
-            inner,
-            innerWidth,
-            stageY,
-            stageHeight,
-            tabsY,
-            bodyY,
-            bodyHeight;
-    private int rowHeight;
+    private long switched;
+    private float oldIndex;
     private Button sourceButton;
     private Lyrics.Source shownSource;
 
     SingCraftScreen(
             Settings settings, LyricsPlayback playback, SpotifySession spotify, KeyMapping menu) {
-        super(Component.literal("SingCraft"));
-        this.settings = settings;
+        super(Component.literal("SingCraft"), null, settings);
         this.playback = playback;
         this.spotify = spotify;
         this.menu = menu;
@@ -57,88 +49,99 @@ final class SingCraftScreen extends Screen {
 
     @Override
     protected void init() {
-        panelWidth = Math.min(492, width - 12);
-        panelHeight = Math.min(310, height - 8);
-        top = (height - panelHeight) / 2;
-        left = (width - panelWidth) / 2;
-        inner = left + 10;
-        innerWidth = panelWidth - 20;
-        stageY = top + 31;
-        stageHeight = Math.clamp((int) (panelHeight * .31), 34, 100);
-        tabsY = stageY + stageHeight + 5;
-        bodyY = tabsY + 21;
-        int footer = top + panelHeight - 23;
-        bodyHeight = footer - 5 - bodyY;
-        rowHeight = Math.min(25, bodyHeight / 4);
-
-        int closeWidth = 24;
-        addRenderableWidget(
-                        Studio.button(
-                                font,
-                                inner + innerWidth - closeWidth,
-                                top + 6,
-                                closeWidth,
-                                17,
-                                Component.literal("×"),
-                                () -> false,
-                                button -> onClose()))
-                .setTooltip(Tooltip.create(Component.translatable("gui.done")));
-        int tabWidth = (innerWidth - 8) / 3;
+        super.init();
+        int tabWidth = innerWidth / 3;
         for (Tab item : Tab.values()) {
-            int x = inner + item.ordinal() * (tabWidth + 4);
+            int x = inner + item.ordinal() * tabWidth;
+            var text = Studio.label(item.name().toLowerCase(Locale.ROOT));
             addRenderableWidget(
-                    Studio.button(
-                            font,
+                    new Button(
                             x,
                             tabsY,
                             tabWidth,
-                            17,
-                            Studio.label(item.name().toLowerCase(Locale.ROOT)),
-                            () -> tab == item,
-                            button -> {
+                            tabHeight,
+                            text,
+                            b -> {
+                                if (tab == item) return;
+                                oldIndex = indicator();
+                                switched = System.nanoTime();
                                 tab = item;
                                 rebuildWidgets();
-                            }));
+                            },
+                            msg -> msg.get()) {
+                        @Override
+                        protected void extractContents(
+                                GuiGraphicsExtractor g, int mx, int my, float tick) {
+                            if (isHoveredOrFocused())
+                                HudStyle.panel(
+                                        g,
+                                        x + 1,
+                                        tabsY + 2,
+                                        tabWidth - 2,
+                                        tabHeight - 5,
+                                        Studio.CONTROL,
+                                        5);
+                            int color =
+                                    tab == item
+                                            ? Studio.ACCENT
+                                            : isHoveredOrFocused() ? HudStyle.TEXT : Studio.SUBTLE;
+                            Studio.iconLabel(
+                                    g, font, item.icon, text, x, tabsY, tabWidth, tabHeight, 1,
+                                    color);
+                        }
+                    });
         }
         switch (tab) {
             case LYRICS -> lyricsControls();
             case MOTION -> motionControls();
             case SKIES -> skyControls();
         }
-        int gap = 4, col = (innerWidth - 3 * gap) / 4;
+        int sourceW = innerWidth * 18 / 100;
+        int keysW = innerWidth * 30 / 100;
+        int playW = innerWidth * 28 / 100;
+        int playX = inner + innerWidth - playW;
+        int hudX = inner + sourceW + keysW;
         shownSource = playback.source();
         sourceButton =
                 action(
                         inner,
                         footer,
-                        col,
-                        17,
+                        sourceW,
+                        buttonHeight,
                         Component.literal(shownSource.label),
-                        button -> ConfirmLinkScreen.confirmLinkNow(this, playback.sourcePage()));
+                        Icon.LINK,
+                        Kind.QUIET,
+                        b -> ConfirmLinkScreen.confirmLinkNow(this, playback.sourcePage()));
         sourceButton.setTooltip(
                 Tooltip.create(Component.translatable("singcraft.settings.source")));
         action(
-                inner + col + gap,
+                inner + sourceW,
                 footer,
-                col,
-                17,
+                keysW,
+                buttonHeight,
                 Component.translatable(
                         "singcraft.settings.controls", menu.getTranslatedKeyMessage()),
-                button -> minecraft.gui.setScreen(new KeyBindsScreen(this, minecraft.options)));
+                Icon.KEYS,
+                Kind.QUIET,
+                b -> minecraft.gui.setScreen(new KeyBindsScreen(this, minecraft.options)));
         action(
-                inner + 2 * (col + gap),
+                hudX,
                 footer,
-                col,
-                17,
+                playX - hudX - 5,
+                buttonHeight,
                 Component.translatable("singcraft.hud.title"),
-                button -> minecraft.gui.setScreen(new HudSettingsScreen(this, settings)));
+                Icon.HUD,
+                Kind.SECONDARY,
+                b -> minecraft.gui.setScreen(new HudSettingsScreen(this, settings)));
         action(
-                                inner + 3 * (col + gap),
+                                playX,
                                 footer,
-                                col,
-                                17,
+                                playW,
+                                buttonHeight,
                                 Studio.label("world_preview"),
-                                button -> {
+                                Icon.PLAY,
+                                Kind.PRIMARY,
+                                b -> {
                                     playback.startPreview();
                                     onClose();
                                 })
@@ -147,21 +150,26 @@ final class SingCraftScreen extends Screen {
     }
 
     private void lyricsControls() {
-        int col = (innerWidth - 5) / 2, right = inner + col + 5;
         int y = bodyY;
-        toggle(inner, y, col, "enabled", () -> settings.enabled, v -> settings.enabled = v);
+        toggle(
+                inner,
+                y,
+                Icon.LYRICS,
+                Studio.label("enabled"),
+                () -> settings.enabled,
+                v -> settings.enabled = v);
         toggle(
                 right,
                 y,
-                col,
-                "word_timing",
+                Icon.CLOCK,
+                Studio.label("word_timing"),
                 () -> settings.wordTiming,
                 v -> settings.wordTiming = v);
         y += rowHeight;
         slider(
                 inner,
                 y,
-                col,
+                Icon.TEXT,
                 "size",
                 .04,
                 .18,
@@ -172,7 +180,7 @@ final class SingCraftScreen extends Screen {
         slider(
                 right,
                 y,
-                col,
+                Icon.LINES,
                 "words_per_group",
                 0,
                 Settings.MAX_WORDS_PER_GROUP,
@@ -185,11 +193,17 @@ final class SingCraftScreen extends Screen {
                                 : Long.toString(Math.round(v)),
                 v -> settings.wordsPerGroup = (int) v);
         y += rowHeight;
-        toggle(inner, y, col, "shadow", () -> settings.shadow, v -> settings.shadow = v);
+        toggle(
+                inner,
+                y,
+                Icon.SHADOW,
+                Studio.label("shadow"),
+                () -> settings.shadow,
+                v -> settings.shadow = v);
         slider(
                 right,
                 y,
-                col,
+                Icon.SPARK,
                 "glow",
                 0,
                 100,
@@ -197,19 +211,47 @@ final class SingCraftScreen extends Screen {
                 5,
                 v -> Math.round(v) + "%",
                 v -> settings.glow = (int) v);
-        y += rowHeight;
-        action(
-                inner,
-                y,
-                col,
-                rowHeight - 3,
-                Component.translatable("singcraft.colors.title"),
-                button -> minecraft.gui.setScreen(new LyricColorsScreen(this, settings, playback)));
+        int lastY = y + rowHeight;
+        addRenderableWidget(
+                new Button(
+                        inner,
+                        lastY,
+                        column,
+                        rowHeight,
+                        Component.translatable("singcraft.colors.title"),
+                        b ->
+                                minecraft.gui.setScreen(
+                                        new LyricColorsScreen(this, settings, playback)),
+                        msg -> msg.get()) {
+                    @Override
+                    protected void extractContents(
+                            GuiGraphicsExtractor g, int mx, int my, float tick) {
+                        int center = lastY + rowHeight / 2;
+                        int fill = isHoveredOrFocused() ? Studio.HOVER : Studio.CONTROL;
+                        if (isHoveredOrFocused())
+                            HudStyle.panel(g, inner, lastY, column, rowHeight, fill, 7);
+                        Studio.rowLabel(
+                                g,
+                                font,
+                                Icon.PALETTE,
+                                getMessage(),
+                                inner,
+                                lastY,
+                                column - 58,
+                                rowHeight,
+                                true);
+                        int start = inner + column - 54;
+                        swatch(g, start, center, settings.colors.text, fill);
+                        swatch(g, start + 9, center, settings.colors.upcoming, fill);
+                        swatch(g, start + 18, center, settings.colors.highlight, fill);
+                        Icon.NEXT.draw(g, inner + column - 17, center - 5, 10, Studio.ACCENT);
+                    }
+                });
         var light =
                 slider(
                         right,
-                        y,
-                        col,
+                        lastY,
+                        Icon.LIGHT,
                         "light",
                         0,
                         15,
@@ -226,13 +268,17 @@ final class SingCraftScreen extends Screen {
                                         : "singcraft.settings.light_missing")));
     }
 
+    private static void swatch(GuiGraphicsExtractor g, int x, int center, int rgb, int fill) {
+        HudStyle.circle(g, x - 1, center - 7, 14, fill);
+        HudStyle.circle(g, x, center - 6, 12, 0xff000000 | rgb);
+    }
+
     private void motionControls() {
-        int col = (innerWidth - 5) / 2, right = inner + col + 5;
         int y = bodyY;
         slider(
                 inner,
                 y,
-                col,
+                Icon.MOTION,
                 "motion",
                 0,
                 100,
@@ -243,7 +289,7 @@ final class SingCraftScreen extends Screen {
         slider(
                 right,
                 y,
-                col,
+                Icon.CLOCK,
                 "offset",
                 -2000,
                 2000,
@@ -252,56 +298,102 @@ final class SingCraftScreen extends Screen {
                 v -> String.format(Locale.ROOT, "%+d ms", Math.round(v)),
                 v -> settings.offsetMs = (int) v);
         y += rowHeight;
+        Function<Double, String> blocks =
+                v ->
+                        Component.translatable(
+                                        "singcraft.studio.blocks",
+                                        String.format(Locale.ROOT, "%.1f", v))
+                                .getString();
         slider(
                 inner,
                 y,
-                col,
+                Icon.HEIGHT,
                 "height",
                 .6,
                 5,
                 settings.height,
                 .1,
-                v -> String.format(Locale.ROOT, "%.1f", v),
+                blocks,
                 v -> settings.height = v);
         slider(
                 right,
                 y,
-                col,
+                Icon.DISTANCE,
                 "distance",
                 5,
                 24,
                 settings.distance,
                 .5,
-                v -> String.format(Locale.ROOT, "%.1f", v),
+                blocks,
                 v -> settings.distance = v);
         y += rowHeight;
-        toggle(inner, y, col, "sky", () -> settings.sky, v -> settings.sky = v);
+        toggle(inner, y, Icon.MOON, Studio.label("sky"), () -> settings.sky, v -> settings.sky = v);
         toggle(
                 right,
                 y,
-                col,
-                "see_through",
+                Icon.EYE,
+                Studio.label("see_through"),
                 () -> settings.seeThrough,
                 v -> settings.seeThrough = v);
-        y += rowHeight;
         action(
                 inner,
-                y,
+                y + rowHeight + 4,
                 innerWidth,
-                rowHeight - 3,
+                rowHeight - 4,
                 positionLabel(),
-                button -> {
+                Icon.SHUFFLE,
+                Kind.SECONDARY,
+                b -> {
                     settings.repositionPerGroup = !settings.repositionPerGroup;
-                    button.setMessage(positionLabel());
+                    b.setMessage(positionLabel());
                 });
     }
 
+    private Component positionLabel() {
+        return Component.translatable(
+                settings.repositionPerGroup
+                        ? "singcraft.settings.position_per_group"
+                        : "singcraft.settings.position_per_line");
+    }
+
+    private AbstractSliderButton slider(
+            int x,
+            int y,
+            Icon icon,
+            String key,
+            double min,
+            double max,
+            double initial,
+            double step,
+            Function<Double, String> format,
+            DoubleConsumer apply) {
+        return addRenderableWidget(
+                Studio.slider(
+                        font,
+                        x,
+                        y,
+                        column,
+                        rowHeight,
+                        icon,
+                        Component.translatable("singcraft.settings." + key),
+                        min,
+                        max,
+                        initial,
+                        step,
+                        format,
+                        apply));
+    }
+
     private void skyControls() {
-        int cardW = (innerWidth - 8) / 3, cardH = (bodyHeight - 4) / 2;
+        int gap = innerWidth < 350 ? 4 : 6;
+        int rows = Math.ceilDiv(SkyTheme.values().length, 3);
+        int cardH = (bodyHeight - (rows - 1) * gap) / rows;
         for (var theme : SkyTheme.values()) {
-            int n = theme.ordinal(),
-                    x = inner + n % 3 * (cardW + 4),
-                    y = bodyY + n / 3 * (cardH + 4);
+            int index = theme.ordinal();
+            int col = index % 3;
+            int x = inner + col * (innerWidth + gap) / 3;
+            int y = bodyY + index / 3 * (cardH + gap);
+            int cardW = inner + (col + 1) * (innerWidth + gap) / 3 - gap - x;
             addRenderableWidget(
                     new Button(
                             x,
@@ -313,209 +405,103 @@ final class SingCraftScreen extends Screen {
                             msg -> msg.get()) {
                         @Override
                         protected void extractContents(
-                                GuiGraphicsExtractor g, int mx, int my, float ticks) {
+                                GuiGraphicsExtractor g, int mx, int my, float tick) {
                             boolean selected = settings.skyTheme == theme;
-                            g.fill(
-                                    x,
-                                    y,
-                                    x + cardW,
-                                    y + cardH,
+                            int border =
                                     selected
                                             ? Studio.ACCENT
-                                            : isHoveredOrFocused() ? 0xff988ba8 : Studio.CONTROL);
-                            Studio.sky(g, theme, x + 2, y + 2, cardW - 4, cardH - 4);
+                                            : isHoveredOrFocused() ? HudStyle.TEXT : Studio.LINE;
+                            int inset = selected ? 2 : 1;
+                            HudStyle.panel(g, x, y, cardW, cardH, border, 7);
+                            Studio.sky(
+                                    g,
+                                    theme,
+                                    x + inset,
+                                    y + inset,
+                                    cardW - 2 * inset,
+                                    cardH - 2 * inset);
                             g.fillGradient(
-                                    x + 2,
-                                    y + 2,
-                                    x + cardW - 2,
-                                    y + cardH - 2,
-                                    0x000c0814,
-                                    0xed100b1a);
+                                    x + inset,
+                                    y + inset,
+                                    x + cardW - inset,
+                                    y + cardH - inset,
+                                    0x00090919,
+                                    0xf0090919);
+                            Studio.corners(
+                                    g,
+                                    x + inset,
+                                    y + inset,
+                                    cardW - 2 * inset,
+                                    cardH - 2 * inset,
+                                    7 - inset,
+                                    border);
+                            Studio.corners(g, x, y, cardW, cardH, 7, Studio.PANEL);
                             Studio.caption(
                                     g,
                                     font,
                                     getMessage(),
-                                    x + 3,
-                                    y + cardH - 14,
-                                    cardW - 14,
-                                    13,
-                                    .88f,
+                                    x + 8,
+                                    y + cardH - 18,
+                                    cardW - (cardH < 34 ? 29 : 16),
+                                    15,
+                                    .94f,
                                     HudStyle.TEXT,
                                     false);
-                            if (selected)
-                                HudStyle.circle(
-                                        g, x + cardW - 12, y + cardH - 10, 5, Studio.ACCENT);
+                            if (selected) {
+                                HudStyle.circle(g, x + cardW - 19, y + 5, 13, Studio.ACCENT);
+                                Icon.CHECK.draw(g, x + cardW - 17, y + 7, 9, Studio.INK);
+                            }
                         }
                     });
         }
     }
 
-    private Button action(int x, int y, int w, int h, Component label, Button.OnPress click) {
-        return addRenderableWidget(Studio.button(font, x, y, w, h, label, () -> false, click));
+    private float indicator() {
+        float t = (float) LyricAnimation.smoothstep((System.nanoTime() - switched) / 180_000_000.0);
+        return oldIndex + (tab.ordinal() - oldIndex) * t;
     }
 
     @Override
-    public void extractBackground(GuiGraphicsExtractor g, int mx, int my, float tick) {
-        Studio.background(g, width, height);
-    }
-
-    @Override
-    public void extractRenderState(GuiGraphicsExtractor g, int mx, int my, float tick) {
-        HudStyle.panel(g, left, top, panelWidth, panelHeight, Studio.PANEL);
-        int logoY = top + 7;
-        HudStyle.panel(g, inner, logoY, 17, 17, Studio.ACCENT);
-        for (int bar = 0; bar < 4; bar++) {
-            int h =
-                    switch (bar) {
-                        case 1 -> 10;
-                        case 2 -> 7;
-                        default -> 4;
-                    };
-            int x = inner + 3 + bar * 3, y = logoY + (17 - h) / 2;
-            g.fill(x, y, x + 2, y + h, Studio.INK);
-        }
-        HudStyle.label(g, font, title, inner + 23, top + 6, HudStyle.TEXT, 1.55f);
+    void drawStudio(GuiGraphicsExtractor g, int top, int headerHeight, int mx, int my) {
         Playback current = spotify.playback();
-        Component status =
+        String status =
                 current == null
-                        ? Component.translatable(playback.status())
-                        : Component.literal(
-                                current.track().artist() + " · " + current.track().title());
-        Studio.caption(
-                g,
-                font,
-                status,
-                inner + 103,
-                top + 6,
-                innerWidth - 135,
-                16,
-                .86f,
-                HudStyle.MUTED,
-                false);
+                        ? Component.translatable(playback.status()).getString()
+                        : current.track().artist() + "  ·  " + current.track().title();
+        float size = innerWidth < 350 ? .78f : .86f;
+        int available = innerWidth - 143;
+        var styled = Component.literal(status).setStyle(HudStyle.FACE);
+        if (font.width(styled) * size > available) {
+            status =
+                    font.substrByWidth(styled, (int) (available / size) - 12)
+                                    .getString()
+                                    .stripTrailing()
+                            + "…";
+        }
+        var text = Component.literal(status);
+        int length = Studio.measure(font, text, size);
+        int x = inner + innerWidth - 30 - length;
+        int middle = top + headerHeight / 2;
+        if (current == null) HudStyle.circle(g, x - 10, middle - 2, 5, Studio.SUBTLE);
+        else
+            (current.playing() ? Icon.WAVE : Icon.PAUSE)
+                    .draw(g, x - 16, middle - 6, 12, Studio.MINT);
+        Studio.caption(g, font, text, x, top, length + 1, headerHeight, size, Studio.SUBTLE, false);
+        if (mx >= x - 16 && mx < x + length && my >= top && my < stageY) {
+            Component state = Component.translatable(playback.status());
+            if (current == null) g.setTooltipForNextFrame(state, mx, my);
+            else g.setComponentTooltipForNextFrame(font, java.util.List.of(styled, state), mx, my);
+        }
         preview.draw(g, font, settings, inner, stageY, innerWidth, stageHeight);
-        HudStyle.panel(g, inner + 5, stageY + 4, 53, 12, 0xb21c1727);
-        Studio.caption(
-                g,
-                font,
-                Studio.label("preview"),
-                inner + 5,
-                stageY + 4,
-                53,
-                12,
-                .72f,
-                HudStyle.TEXT,
-                true);
+        int base = tabsY + tabHeight - 1;
+        g.fill(inner, base, inner + innerWidth, base + 1, Studio.LINE);
+        int tabW = innerWidth / 3;
+        int start = inner + Math.round(tabW * indicator());
+        HudStyle.panel(g, start, base - 1, tabW, 2, Studio.ACCENT);
+        if (tab != Tab.SKIES) columns(g, tab == Tab.LYRICS ? 4 : 3);
         if (shownSource != playback.source()) {
             shownSource = playback.source();
             sourceButton.setMessage(Component.literal(shownSource.label));
         }
-        super.extractRenderState(g, mx, my, tick);
-    }
-
-    @Override
-    public boolean isPauseScreen() {
-        return false;
-    }
-
-    @Override
-    public void removed() {
-        settings.save();
-    }
-
-    @Override
-    public void onClose() {
-        minecraft.gui.setScreen(null);
-    }
-
-    private void toggle(
-            int x, int y, int width, String key, BooleanSupplier get, Consumer<Boolean> set) {
-        addRenderableWidget(Studio.toggle(font, x, y, width, rowHeight - 3, Studio.label(key), get, set));
-    }
-    private Component positionLabel() {
-        return Component.translatable(
-                settings.repositionPerGroup
-                        ? "singcraft.settings.position_per_group"
-                        : "singcraft.settings.position_per_line");
-    }
-
-    private AbstractSliderButton slider(
-            int x,
-            int y,
-            int width,
-            String key,
-            double min,
-            double max,
-            double initial,
-            double step,
-            Function<Double, String> label,
-            DoubleConsumer apply) {
-        var slider =
-                new AbstractSliderButton(
-                        x,
-                        y,
-                        width,
-                        rowHeight - 3,
-                        Component.empty(),
-                        (initial - min) / (max - min)) {
-                    private double settingValue() {
-                        return Math.clamp(
-                                min + Math.round(value * (max - min) / step) * step, min, max);
-                    }
-
-                    @Override
-                    public void extractWidgetRenderState(
-                            GuiGraphicsExtractor g, int mx, int my, float tick) {
-                        int h = getHeight();
-                        HudStyle.panel(
-                                g,
-                                x,
-                                y,
-                                width,
-                                h,
-                                isHoveredOrFocused() ? Studio.HOVER : Studio.CONTROL);
-                        Studio.caption(
-                                g,
-                                font,
-                                getMessage(),
-                                x + 2,
-                                y,
-                                width - 4,
-                                h - 3,
-                                .90f,
-                                active ? HudStyle.TEXT : HudStyle.MUTED,
-                                false);
-                        int from = x + 8,
-                                to = x + width - 8,
-                                fill = from + (int) Math.round((to - from) * value);
-                        g.fill(from, y + h - 4, to, y + h - 3, 0xff61576e);
-                        g.fill(from, y + h - 4, fill, y + h - 3, Studio.ACCENT);
-                        HudStyle.circle(
-                                g, fill - 2, y + h - 6, 5, active ? Studio.ACCENT : HudStyle.MUTED);
-                    }
-
-                    @Override
-                    public boolean keyPressed(KeyEvent event) {
-                        if (canChangeValue && (event.isLeft() || event.isRight())) {
-                            double next = settingValue() + (event.isLeft() ? -step : step);
-                            setValue((next - min) / (max - min));
-                            return true;
-                        }
-                        return super.keyPressed(event);
-                    }
-
-                    @Override
-                    protected void updateMessage() {
-                        setMessage(
-                                Component.translatable(
-                                        "singcraft.settings." + key, label.apply(settingValue())));
-                    }
-
-                    @Override
-                    protected void applyValue() {
-                        apply.accept(settingValue());
-                    }
-                };
-        slider.updateMessage();
-        return addRenderableWidget(slider);
     }
 }

@@ -119,8 +119,8 @@ final class SpotifySession {
                 var track = new Playback.Track(data.get("title").getAsString(), data.get("artist").getAsString(),
                         album == null || album.isJsonNull() ? "" : album.getAsString(), duration);
                 boolean playing = data.get("state").getAsString().equals("Playing");
-                var playback = new Playback(track, playing, data.get("position").getAsLong(), now,
-                        data.get("rate").getAsDouble());
+                var playback = Playback.sample(track, playing, data.get("position").getAsLong(), now,
+                        data.get("rate").getAsDouble(), sample.playback());
                 sample = new Sample(playback, playing ? "playing" : "paused", now);
             }
             case "Idle" -> sample = new Sample(null, "idle", now);

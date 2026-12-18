@@ -18,7 +18,11 @@ final class HudStyle {
     private HudStyle() {}
 
     static void panel(GuiGraphicsExtractor graphics, int x, int y, int width, int height, int color) {
-        int radius = Math.min(10, Math.min(width, height) / 2);
+        panel(graphics, x, y, width, height, color, 10);
+    }
+
+    static void panel(GuiGraphicsExtractor graphics, int x, int y, int width, int height, int color, int maxRadius) {
+        int radius = Math.min(maxRadius, Math.min(width, height) / 2);
         int right = x + width;
         int bottom = y + height;
         corner(graphics, x, y, 0, 0, radius, color);

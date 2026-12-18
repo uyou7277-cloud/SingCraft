@@ -9,6 +9,7 @@ final class HudSettings {
     static final int DEFAULT_BACKGROUND = 0x15121e;
     boolean enabled = true;
     boolean lyrics = true;
+    boolean showInMenus = false;
     boolean waveform = true;
     boolean progress = true;
     Position position = Position.TOP_CENTER;

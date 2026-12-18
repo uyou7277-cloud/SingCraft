@@ -9,6 +9,7 @@ import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelExtractionEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
+import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.resources.Identifier;
@@ -48,8 +49,18 @@ public final class SingCraftClient implements ClientModInitializer {
         });
         LevelExtractionEvents.END_EXTRACTION.register(worldLyrics::extract);
         LevelRenderEvents.COLLECT_SUBMITS.register(WorldLyrics::submit);
-        HudElementRegistry.attachElementBefore(VanillaHudElements.CHAT, id("music_hud"),
-                (graphics, delta) -> musicHud.render(graphics, playback, spotify));
+        HudElementRegistry.attachElementBefore(VanillaHudElements.CHAT, id("music_hud"), (graphics, delta) -> {
+            if (Minecraft.getInstance().gui.screen() == null) {
+                musicHud.render(graphics, playback, spotify, false);
+            }
+        });
+        ScreenEvents.AFTER_INIT.register((client, screen, width, height) -> {
+            if (!(screen instanceof HudSettingsScreen)
+                    && (!(screen instanceof StudioScreen studio) || studio.fitsMusicHud())) {
+                ScreenEvents.afterExtract(screen).register((current, graphics, mouseX, mouseY, tick) ->
+                        musicHud.render(graphics, playback, spotify, true));
+            }
+        });
         HudElementRegistry.attachElementAfter(VanillaHudElements.HOTBAR, id("attribution"), (graphics, delta) -> {
             if (worldLyrics.credit() != null) {
                 var font = Minecraft.getInstance().font;

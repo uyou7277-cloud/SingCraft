@@ -21,13 +21,15 @@
 
 - **Songtexte mitten in der Welt.** Neue Zeilen erscheinen in deiner Blickrichtung und bleiben an ihrem Platz, wenn du weiterläufst. Im Himmelsmodus verankert SingCraft den Text stattdessen am Horizont.
 - **Karaoke-Timing.** Wenn Wort- oder Silbenzeitmarken verfügbar sind, wandert die Hervorhebung durch die gesungene Stelle. Mit Zeilen-Timing wechselt der Text im Takt der Zeilen. Du kannst ganze Zeilen oder Gruppen von bis zu zwölf Wörtern anzeigen.
-- **Fünf animierte Himmel.** Polarlicht, Feuerfinsternis, Sturmwirbel, Sternennebel und Glutrisse lassen sich auch ohne laufenden Song auswählen.
+- **Acht animierte Himmel.** Im Reiter **Himmel** kannst du auch ohne laufenden Song zuschauen, wie Wolken vor der Abendsonne vorbeiziehen, Sternschnuppen aufleuchten oder sich die Ringe eines Planeten neigen.
 - **Dein Musik-HUD.** Titel, Interpret, Liedtext und Fortschritt auf einen Blick. Position, Größe, Farben und Deckkraft lassen sich im Menü einstellen. Liedtext, Fortschritt und Pegelanimation sind einzeln abschaltbar.
 - **Feinschliff im Spiel.** Passe Schriftgröße, Position, Farben, Leuchtrand und Animation mit einer Live-Vorschau an. Mit [LambDynamicLights](https://modrinth.com/mod/lambdynamiclights) kann der Text zusätzlich Blöcke in seiner Nähe beleuchten.
 
-| Polarlicht | Feuerfinsternis | Sturmwirbel | Sternennebel | Glutrisse |
-| :---: | :---: | :---: | :---: | :---: |
-| ![Türkisfarbenes Polarlicht](src/main/resources/assets/singcraft/textures/gui/skies/aurora.png) | ![Sonnenfinsternis vor glühenden Wolken](src/main/resources/assets/singcraft/textures/gui/skies/eclipse.png) | ![Blauer Sturmwirbel](src/main/resources/assets/singcraft/textures/gui/skies/tempest.png) | ![Violetter Sternennebel](src/main/resources/assets/singcraft/textures/gui/skies/nebula.png) | ![Leuchtende Risse am Nachthimmel](src/main/resources/assets/singcraft/textures/gui/skies/rift.png) |
+| Goldene Stunde | Mondaufgang | Orbit | Polarlicht |
+| :---: | :---: | :---: | :---: |
+| ![Abendsonne zwischen rosa Wolken](src/main/resources/assets/singcraft/textures/gui/skies/golden.png) | ![Mond über blauen Wolken](src/main/resources/assets/singcraft/textures/gui/skies/moonrise.png) | ![Ringplanet vor einem türkisfarbenen Sternenhimmel](src/main/resources/assets/singcraft/textures/gui/skies/orbit.png) | ![Türkisfarbenes Polarlicht](src/main/resources/assets/singcraft/textures/gui/skies/aurora.png) |
+| **Feuerfinsternis** | **Sturmwirbel** | **Sternennebel** | **Glutrisse** |
+| ![Sonnenfinsternis vor glühenden Wolken](src/main/resources/assets/singcraft/textures/gui/skies/eclipse.png) | ![Blauer Sturmwirbel](src/main/resources/assets/singcraft/textures/gui/skies/tempest.png) | ![Violetter Sternennebel](src/main/resources/assets/singcraft/textures/gui/skies/nebula.png) | ![Leuchtende Risse am Nachthimmel](src/main/resources/assets/singcraft/textures/gui/skies/rift.png) |
 
 ## Installation
 

@@ -11,18 +11,16 @@ final class MusicHud {
     private static final float PRIMARY_SIZE = 0.97f;
     private static final float SECONDARY_SIZE = 0.82f;
     private final Settings settings;
-    private Lyrics.Line lyricLine;
-    private LyricAnimation animation;
-    private Component plainLyric;
+    private final LyricSequence sequence = new LyricSequence();
 
     MusicHud(Settings settings) {
         this.settings = settings;
     }
 
-    void render(GuiGraphicsExtractor graphics, LyricsPlayback playback, SpotifySession spotify) {
+    void render(GuiGraphicsExtractor graphics, LyricsPlayback playback, SpotifySession spotify, boolean overScreen) {
         var client = Minecraft.getInstance();
         HudSettings hud = settings.hud;
-        if (!hud.enabled || client.player == null || client.gui.screen() instanceof HudSettingsScreen) {
+        if (!hud.enabled || client.player == null || (overScreen && !hud.showInMenus)) {
             return;
         }
         long now = System.nanoTime();
@@ -40,8 +38,13 @@ final class MusicHud {
         if (scale <= 0) {
             return;
         }
-        int x = 8 + Math.round((graphics.guiWidth() - 16 - WIDTH * scale) * hud.position.alignment);
-        int y = hud.position.bottom ? Math.max(6, graphics.guiHeight() - 63 - Math.round(HEIGHT * scale)) : 7;
+        float alignment = overScreen ? 0.5f : hud.position.alignment;
+        int x = 8 + Math.round((graphics.guiWidth() - 16 - WIDTH * scale) * alignment);
+        int y = !overScreen && hud.position.bottom
+                ? Math.max(6, graphics.guiHeight() - 63 - Math.round(HEIGHT * scale)) : 7;
+        if (overScreen) {
+            graphics.nextStratum();
+        }
         draw(graphics, client.font, view, x, y, scale, now);
     }
 
@@ -80,10 +83,12 @@ final class MusicHud {
         String title = line == null ? view.title() : view.title() + "  ·  " + view.artist();
         HudStyle.text(graphics, font, fit(font, title, textWidth, PRIMARY_SIZE), textX, 6, HudStyle.TEXT, PRIMARY_SIZE);
         if (line == null) {
+            sequence.clear();
             HudStyle.text(graphics, font, fit(font, view.artist(), textWidth, SECONDARY_SIZE),
                     textX, 20, HudStyle.MUTED, SECONDARY_SIZE);
         } else {
-            drawLyrics(graphics, font, line, frame.position(), textX, textRight);
+            sequence.update(frame.lyrics(), active, 0, frame.position());
+            drawLyrics(graphics, font, frame.position(), textX, textRight);
         }
 
         if (!view.playing()) {
@@ -106,51 +111,37 @@ final class MusicHud {
         pose.popMatrix();
     }
 
-    private void drawLyrics(GuiGraphicsExtractor graphics, Font font, Lyrics.Line line,
-                            long position, int left, int right) {
-        if (line != lyricLine) {
-            lyricLine = line;
-            plainLyric = Component.literal(line.text()).setStyle(HudStyle.FACE);
-            animation = new LyricAnimation(new LyricGroups.Group(line.startMs(), line.segments()), line.endMs());
-        }
-        int available = right - left;
-        float lineWidth = font.width(plainLyric) * SECONDARY_SIZE;
-        int overflow = Math.max(0, (int) Math.ceil(lineWidth - available));
-        double progress = Math.clamp((double) (position - line.startMs()) / Math.max(1, line.endMs() - line.startMs()), 0, 1);
-        if (overflow > 0 && settings.wordTiming) {
-            // Follow the timed spans even when the singer leaves a long gap between words.
-            int chars = 0;
-            for (Lyrics.Segment segment : line.segments()) {
-                if (segment.timed() && position < segment.startMs()) {
-                    break;
-                }
-                chars += segment.text().length();
-            }
-            float visibleThrough = font.width(Component.literal(plainLyric.getString().substring(0, chars)).setStyle(HudStyle.FACE))
-                    * SECONDARY_SIZE;
-            int scroll = Math.clamp((int) Math.ceil(visibleThrough - available + 8), 0, overflow);
-            progress = Math.max(progress, (double) scroll / overflow);
-        }
-        int shift = (int) Math.round(overflow * progress);
-        var frame = animation.layout(font, settings, position, Integer.MAX_VALUE / 2, HudStyle.FACE);
-        if (frame.alpha() < 5) return;
+    private void drawLyrics(GuiGraphicsExtractor graphics, Font font, long position, int left, int right) {
         graphics.enableScissor(left, 18, right, 31);
-        var pose = graphics.pose();
-        pose.pushMatrix();
         try {
-            pose.translate(left - shift, 20);
-            pose.scale(SECONDARY_SIZE * frame.scale());
-            pose.translate(font.width(plainLyric) * .5f, (font.lineHeight + 2) * .5f + frame.slide() * .45f);
-            for (var piece : frame.pieces()) {
-                pose.pushMatrix();
-                pose.translate(piece.x(), piece.y());
-                graphics.text(font, piece.text(), 0, 0, frame.alpha() << 24 | 0xffffff, false);
-                pose.popMatrix();
+            if (sequence.previous() != null && settings.motion > 0) {
+                drawCue(graphics, font, sequence.previous(), position, left, right);
             }
+            drawCue(graphics, font, sequence.current(), position, left, right);
         } finally {
-            pose.popMatrix();
             graphics.disableScissor();
         }
+    }
+
+    private void drawCue(GuiGraphicsExtractor graphics, Font font, LyricSequence.Cue cue,
+                         long position, int left, int right) {
+        var motion = sequence.motion(cue, position, settings.motion);
+        var animation = cue.animation();
+        var frame = animation.layout(font, settings, position, Integer.MAX_VALUE / 2, motion, HudStyle.FACE);
+        if (frame.alpha() < 5 || frame.pieces().isEmpty()) return;
+        float shift = animation.scroll((right - left) / SECONDARY_SIZE, settings.wordTiming, position);
+        var pose = graphics.pose();
+        pose.pushMatrix();
+        pose.translate(left, 20);
+        pose.scale(SECONDARY_SIZE);
+        pose.translate(-shift - frame.pieces().getFirst().x(), (font.lineHeight + 2) * .5f + frame.slide());
+        for (var piece : frame.pieces()) {
+            pose.pushMatrix();
+            pose.translate(piece.x(), piece.y());
+            graphics.text(font, piece.text(), 0, 0, frame.alpha() << 24 | 0xffffff, false);
+            pose.popMatrix();
+        }
+        pose.popMatrix();
     }
 
     private static Component fit(Font font, String value, int width, float scale) {
